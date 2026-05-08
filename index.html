@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>給料管理チェックリスト</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Hiragino Sans', 'Meiryo', sans-serif; background: #f5f5f5; color: #222; font-size: 18px; }
+    header { background: #2c5f8a; color: white; padding: 18px 16px; text-align: center; font-size: 22px; font-weight: bold; }
+    .summary { display: flex; gap: 10px; padding: 14px 12px; background: white; border-bottom: 1px solid #ddd; }
+    .stat { flex: 1; background: #f0f7ff; border-radius: 10px; padding: 10px 8px; text-align: center; }
+    .stat-num { font-size: 28px; font-weight: bold; color: #2c5f8a; }
+    .stat-label { font-size: 12px; color: #555; margin-top: 2px; line-height: 1.3; }
+    .toolbar { padding: 12px; background: white; border-bottom: 1px solid #ddd; display: flex; gap: 8px; }
+    .toolbar input { flex: 1; font-size: 17px; padding: 10px 14px; border: 1.5px solid #bbb; border-radius: 10px; outline: none; }
+    .btn-add { background: #2c5f8a; color: white; border: none; border-radius: 10px; padding: 10px 18px; font-size: 17px; font-weight: bold; cursor: pointer; }
+    .search-wrap { padding: 10px 12px 6px; background: white; border-bottom: 1px solid #eee; }
+    .search-wrap input { width: 100%; font-size: 17px; padding: 10px 14px; border: 1.5px solid #bbb; border-radius: 10px; outline: none; }
+    .count-bar { background: white; padding: 6px 14px 10px; font-size: 14px; color: #888; border-bottom: 1px solid #eee; }
+    .table-wrap { overflow-x: auto; padding-bottom: 80px; }
+    table { width: 100%; min-width: 420px; border-collapse: collapse; background: white; }
+    thead { background: #e8f0f8; }
+    thead th { padding: 12px 8px; font-size: 14px; font-weight: bold; color: #2c5f8a; text-align: center; border-bottom: 2px solid #c0d4e8; }
+    thead th:first-child { text-align: left; padding-left: 14px; }
+    tbody tr { border-bottom: 1px solid #eee; }
+    tbody tr.all-done { background: #f0faf4; }
+    tbody tr.all-done td:first-child { color: #aaa; text-decoration: line-through; }
+    tbody tr.hidden { display: none; }
+    tbody td { padding: 12px 8px; vertical-align: middle; }
+    tbody td:first-child { font-size: 17px; font-weight: bold; padding-left: 14px; min-width: 110px; }
+    .cb-cell { text-align: center; }
+    .cb { width: 44px; height: 44px; border-radius: 50%; border: 2px solid #bbb; background: white; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; font-size: 22px; transition: all 0.15s; }
+    .cb.on { background: #27ae60; border-color: #27ae60; }
+    .cb.on::after { content: '✓'; color: white; font-weight: bold; }
+    .del-btn { width: 38px; height: 38px; border-radius: 50%; border: 1.5px solid #e74c3c; background: white; color: #e74c3c; font-size: 20px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+    .bottom-bar { position: fixed; bottom: 0; left: 0; right: 0; background: white; border-top: 1px solid #ddd; padding: 10px 12px; display: flex; gap: 10px; }
+    .btn-mode { flex: 1; padding: 12px; font-size: 16px; font-weight: bold; border-radius: 10px; border: 2px solid #bbb; background: white; cursor: pointer; color: #555; }
+    .btn-mode.active { background: #fff3cd; border-color: #f0a500; color: #7a5000; }
+    .btn-reset { flex: 1; padding: 12px; font-size: 16px; font-weight: bold; border-radius: 10px; border: 2px solid #bbb; background: white; cursor: pointer; color: #555; }
+    .loading { text-align: center; padding: 40px; color: #888; font-size: 16px; }
+    .col-del { display: none; }
+    .col-del.show { display: table-cell; }
+  </style>
+</head>
+<body>
+
+<header>💴 給料管理チェックリスト</header>
+
+<div class="summary">
+  <div class="stat"><div class="stat-num" id="s0">0</div><div class="stat-label">請求書<br>送付済み</div></div>
+  <div class="stat"><div class="stat-num" id="s1">0</div><div class="stat-label">確認<br>済み</div></div>
+  <div class="stat"><div class="stat-num" id="s2">0</div><div class="stat-label">振り込み<br>予約済み</div></div>
+  <div class="stat"><div class="stat-num" id="s-total">0</div><div class="stat-label">全員<br>完了</div></div>
+</div>
+
+<div class="toolbar">
+  <input type="text" id="newname" placeholder="新しい従業員名..." />
+  <button class="btn-add" onclick="addPerson()">＋ 追加</button>
+</div>
+
+<div class="search-wrap">
+  <input type="text" id="search" placeholder="🔍 名前で検索..." oninput="filterRows()" />
+</div>
+
+<div class="count-bar" id="count-bar">読み込み中...</div>
+
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th>氏名</th>
+        <th>請求書<br>送付</th>
+        <th>確認</th>
+        <th>振り込み<br>予約</th>
+        <th class="col-del" id="col-del-header"></th>
+      </tr>
+    </thead>
+    <tbody id="tbody">
+      <tr><td colspan="4" class="loading">読み込み中...</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="bottom-bar">
+  <button class="btn-mode" id="edit-btn" onclick="toggleEdit()">✏️ 削除モード</button>
+  <button class="btn-reset" onclick="resetAll()">🔄 全リセット</button>
+</div>
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+  import { getDatabase, ref, onValue, set, remove } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyDZo0_H9EiHxNiqCusz_KbVjdCT17B33BI",
+    authDomain: "shiftmanagement-b01bd.firebaseapp.com",
+    databaseURL: "https://shiftmanagement-b01bd-default-rtdb.firebaseio.com",
+    projectId: "shiftmanagement-b01bd",
+    storageBucket: "shiftmanagement-b01bd.firebasestorage.app",
+    messagingSenderId: "405322282736",
+    appId: "1:405322282736:web:a31507bfa42ad6e52cb435"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const db = getDatabase(app);
+  const ROOT = "invoice";
+
+  let data = {};
+  let editMode = false;
+
+  const defaultNames = [
+    "佐藤志穂","佐藤百桜","中岡順子","武田　かほる","佐久間江美",
+    "平野海志","神谷　知子","馬場紀幸","内田洋介","篠村紗穂",
+    "宋進","浜田みどり","宮尾正基","浅岡悠子","中山由香",
+    "目黒繭","佐藤亮介","山崎博登","千田知世","北村海",
+    "金子ゆりか","梶野真希子","阿部聡子","越前廣和","中野かさね",
+    "坂口　美佳","森川浩介","神谷　知子2","須永井大輝","森芹菜",
+    "徳永明日美","池田和輝","織田　正也","菅原　ひろあき","伊藤麻里",
+    "鈴木　亜矢子","浜辺　正恵"
+  ];
+
+  onValue(ref(db, ROOT), (snapshot) => {
+    const val = snapshot.val();
+    if (!val) {
+      data = {};
+      defaultNames.forEach(name => {
+        const key = nameToKey(name);
+        data[key] = { name, c0: false, c1: false, c2: false };
+        set(ref(db, ROOT + "/" + key), data[key]);
+      });
+    } else {
+      data = val;
+    }
+    render();
+  });
+
+  function nameToKey(name) {
+    return name.trim().replace(/\s+/g, '_').replace(/[^a-zA-Z0-9ぁ-ん一-龯ァ-ン_]/g, '');
+  }
+
+  function render() {
+    const tbody = document.getElementById('tbody');
+    tbody.innerHTML = '';
+    const entries = Object.entries(data);
+    if (entries.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="5" class="loading">データなし</td></tr>';
+      updateStats();
+      return;
+    }
+    entries.forEach(([key, person]) => {
+      const tr = document.createElement('tr');
+      tr.dataset.name = (person.name || key).replace(/\s/g, '');
+      tr.dataset.key = key;
+      const allDone = person.c0 && person.c1 && person.c2;
+      if (allDone) tr.classList.add('all-done');
+      const td0 = document.createElement('td');
+      td0.textContent = person.name || key;
+      tr.appendChild(td0);
+      [0,1,2].forEach(j => {
+        const td = document.createElement('td');
+        td.className = 'cb-cell';
+        const cb = document.createElement('div');
+        cb.className = 'cb' + (person['c'+j] ? ' on' : '');
+        cb.onclick = () => {
+          const newVal = !person['c'+j];
+          person['c'+j] = newVal;
+          set(ref(db, ROOT + "/" + key + "/c" + j), newVal);
+        };
+        td.appendChild(cb);
+        tr.appendChild(td);
+      });
+      const tdDel = document.createElement('td');
+      tdDel.className = 'cb-cell col-del' + (editMode ? ' show' : '');
+      const delBtn = document.createElement('button');
+      delBtn.className = 'del-btn';
+      delBtn.textContent = '✕';
+      delBtn.onclick = () => {
+        if (confirm((person.name || key) + ' を削除しますか？')) {
+          remove(ref(db, ROOT + "/" + key));
+        }
+      };
+      tdDel.appendChild(delBtn);
+      tr.appendChild(tdDel);
+      tbody.appendChild(tr);
+    });
+    document.getElementById('col-del-header').className = 'col-del' + (editMode ? ' show' : '');
+    updateStats();
+    filterRows();
+  }
+
+  function updateStats() {
+    const entries = Object.values(data);
+    document.getElementById('s0').textContent = entries.filter(p => p.c0).length;
+    document.getElementById('s1').textContent = entries.filter(p => p.c1).length;
+    document.getElementById('s2').textContent = entries.filter(p => p.c2).length;
+    document.getElementById('s-total').textContent = entries.filter(p => p.c0 && p.c1 && p.c2).length;
+    document.getElementById('count-bar').textContent = '全' + entries.length + '名';
+  }
+
+  function filterRows() {
+    const q = document.getElementById('search').value.trim().replace(/\s/g, '');
+    document.querySelectorAll('#tbody tr').forEach(tr => {
+      if (!tr.dataset.name) return;
+      tr.classList.toggle('hidden', q !== '' && !tr.dataset.name.includes(q));
+    });
+  }
+
+  function addPerson() {
+    const inp = document.getElementById('newname');
+    const name = inp.value.trim();
+    if (!name) return;
+    const key = nameToKey(name) + '_' + Date.now();
+    const person = { name, c0: false, c1: false, c2: false };
+    set(ref(db, ROOT + "/" + key), person);
+    inp.value = '';
+  }
+
+  function toggleEdit() {
+    editMode = !editMode;
+    const btn = document.getElementById('edit-btn');
+    btn.textContent = editMode ? '✅ 完了' : '✏️ 削除モード';
+    btn.classList.toggle('active', editMode);
+    render();
+  }
+
+  function resetAll() {
+    if (!confirm('全員のチェックをリセットしますか？')) return;
+    Object.keys(data).forEach(key => {
+      set(ref(db, ROOT + "/" + key + "/c0"), false);
+      set(ref(db, ROOT + "/" + key + "/c1"), false);
+      set(ref(db, ROOT + "/" + key + "/c2"), false);
+    });
+  }
+
+  window.addPerson = addPerson;
+  window.toggleEdit = toggleEdit;
+  window.resetAll = resetAll;
+
+  document.getElementById('newname').addEventListener('keydown', e => {
+    if (e.key === 'Enter') addPerson();
+  });
+  document.getElementById('search').addEventListener('input', filterRows);
+</script>
+
+</body>
+</html>
